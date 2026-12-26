@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mi mascota">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<title>Mi mascota</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+body{min-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:16px;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);background:#5b4bb5;color:#fff;font:700 17px ui-rounded,system-ui,sans-serif;text-align:center}
+#nombre{font:800 30px ui-rounded,system-ui;background:none;border:0;color:#fff;cursor:pointer}
+.barras{width:100%;max-width:380px;display:grid;gap:8px}
+.barras label{display:grid;grid-template-columns:90px 1fr;align-items:center;text-align:left}
+meter{width:100%;height:18px}
+#cuarto{flex:1;width:100%;max-width:380px;min-height:260px;background:#bfeee0;border-radius:48% 48% 32px 32px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;color:#2b2257;padding:16px}
+#bicho{width:220px;height:198px;transition:transform .2s}
+.cerrado,#pena,.triste #feliz,.duerme .abierto{display:none}
+.triste #pena,.duerme .cerrado{display:inline}
+.salta{transform:translateY(-30px) scale(1.05)}
+.duerme~p{opacity:.8}
+.botones{width:100%;max-width:380px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.botones button{font:inherit;padding:16px;border:0;border-radius:20px;background:#fff;color:#2b2257;box-shadow:0 5px 0 #2b2257}
+button:active{transform:translateY(3px)}
+@media (prefers-reduced-motion:reduce){#bicho{transition:none}}
+#cuarto{position:relative;overflow:hidden}
+.extra{position:absolute;border:0;background:none;font-size:42px;padding:8px}
+.burbuja{pointer-events:none;bottom:-60px;animation:sube 2s ease-in forwards}
+@keyframes sube{to{transform:translateY(-420px)}}
+#menu{display:flex;gap:8px;min-height:58px}
+#menu button{font-size:30px;border:0;border-radius:16px;background:#fff;padding:6px 14px}
+</style></head><body>
+<button id="nombre">Arcoíris</button>
+<div class="barras">
+<label>Comida<meter id="comida" max="100" low="35" high="65" optimum="100"></meter></label>
+<label>Alegría<meter id="alegria" max="100" low="35" high="65" optimum="100"></meter></label>
+<label>Limpieza<meter id="limpieza" max="100" low="35" high="65" optimum="100"></meter></label>
+<label>Energía<meter id="energia" max="100" low="35" high="65" optimum="100"></meter></label>
+</div>
+<div id="cuarto"><svg id="bicho" viewBox="0 0 200 180" role="img" aria-label="Dragón blanco">
+<g stroke="#2b2257" stroke-width="4" stroke-linejoin="round">
+<path fill="#c9a7ff" d="M55 100Q5 55 12 120Q30 105 38 128Q50 115 62 130Z"/><path fill="#8fd3ff" d="M145 100Q195 55 188 120Q170 105 162 128Q150 115 138 130Z"/>
+<path fill="#ff7a8a" d="M66 45L58 8L88 32Z"/><path fill="#ffd34d" d="M87 32L100 3L113 32Z"/><path fill="#6fd68a" d="M112 32L142 8L134 45Z"/>
+<ellipse fill="#fff" cx="100" cy="143" rx="42" ry="32"/><ellipse fill="#fff" cx="100" cy="80" rx="55" ry="50"/>
+<ellipse fill="#fff" cx="74" cy="170" rx="18" ry="8"/><ellipse fill="#fff" cx="126" cy="170" rx="18" ry="8"/></g>
+<g class="abierto" fill="#2b2257"><ellipse cx="78" cy="72" rx="9" ry="12"/><ellipse cx="122" cy="72" rx="9" ry="12"/></g>
+<path class="cerrado" d="M68 74q10 8 20 0M112 74q10 8 20 0" fill="none" stroke="#2b2257" stroke-width="4"/>
+<circle cx="93" cy="92" r="2.5"/><circle cx="107" cy="92" r="2.5"/>
+<path id="feliz" d="M82 104q18 18 36 0" fill="none" stroke="#2b2257" stroke-width="4"/>
+<path id="pena" d="M82 114q18-16 36 0" fill="none" stroke="#2b2257" stroke-width="4"/>
+</svg><p id="edad"></p><p id="msg" aria-live="polite"></p></div>
+<div id="menu"></div>
+<div class="botones">
+<button data-a="comida">🍎 Comer</button><button data-a="alegria">⚽ Jugar</button>
+<button data-a="limpieza">🛁 Bañar</button><button data-a="energia" id="dormir">🌙 Dormir</button>
+</div>
+<script>
+const K='arcoiris', stats=['comida','alegria','limpieza','energia'];
+const porHora={comida:8,alegria:6,limpieza:4,energia:5};
+let s={nombre:'Arcoíris',comida:80,alegria:80,limpieza:80,energia:80,duerme:false,t:Date.now(),nacio:Date.now()};
+try{Object.assign(s,JSON.parse(localStorage.getItem(K))||{})}catch(e){}
+const $=id=>document.getElementById(id), lim=v=>Math.max(5,Math.min(100,v));
+function tick(){
+  const h=Math.max(0,(Date.now()-s.t)/36e5); s.t=Date.now();
+  stats.forEach(k=>s[k]=lim(s[k]+h*(k==='energia'&&s.duerme?40:-porHora[k])));
+  pintar();
+}
+function pintar(texto){
+  stats.forEach(k=>$(k).value=s[k]);
+  const bajo=stats.reduce((a,b)=>s[a]<s[b]?a:b);
+  const pide={comida:'Tengo hambre',alegria:'¿Jugamos?',limpieza:'Necesito un baño',energia:'Tengo sueño'};
+  $('bicho').setAttribute('class',s.duerme?'duerme':s[bajo]<35?'triste':'');
+  $('msg').textContent=texto||(s.duerme?'Zzz…':s[bajo]<35?pide[bajo]:'¡Estoy feliz!');
+  $('nombre').textContent=s.nombre;
+  const d=Math.floor((Date.now()-s.nacio)/864e5);
+  const [etapa,tam]=d<3?['Bebé',.75]:d<7?['Peque',.9]:['Grande',1];
+  $('edad').textContent=etapa+', día '+(d+1);$('bicho').style.width=220*tam+'px';$('bicho').style.height=198*tam+'px';
+  $('dormir').textContent=s.duerme?'☀️ Despertar':'🌙 Dormir';
+  try{localStorage.setItem(K,JSON.stringify(s))}catch(e){}
+}
+let jugando=false,reloj;
+const limpiar=()=>{clearTimeout(reloj);jugando=false;$('menu').innerHTML='';document.querySelectorAll('.extra').forEach(x=>x.remove())};
+function salta(){$('bicho').classList.add('salta');setTimeout(()=>$('bicho').classList.remove('salta'),250)}
+function extra(tag,txt,clase){const x=document.createElement(tag);x.className='extra '+clase;x.textContent=txt;x.style.left=Math.random()*75+'%';$('cuarto').append(x);return x}
+function comidas(){
+  ['🍎','🍓','🥕','🍪'].forEach(f=>{const x=document.createElement('button');x.textContent=f;
+    x.onclick=()=>{tick();s.comida=lim(s.comida+(f==='🍪'?10:20));if(f==='🍪')s.alegria=lim(s.alegria+10);limpiar();pintar('¡Ñam! '+f);salta()};
+    $('menu').append(x)});
+  pintar('¿Qué quiero comer?');
+}
+function estrellas(){
+  jugando=true;let n=0;
+  const otra=()=>{const x=extra('button','⭐','');x.setAttribute('aria-label','Atrapar estrella');x.style.top=Math.random()*70+'%';
+    x.onclick=()=>{x.remove();n++;salta();
+      if(n<10){pintar('Estrellas: '+n+' de 10');otra()}
+      else{jugando=false;s.alegria=lim(s.alegria+30);pintar('¡Ganamos! 🌟')}}};
+  pintar('¡Atrapa 10 estrellas!');otra();
+}
+function bano(){
+  for(let i=0;i<14;i++){const x=extra('span','🫧','burbuja');x.style.animationDelay=i*.12+'s';reloj=setTimeout(()=>x.remove(),4000)}
+  s.limpieza=lim(s.limpieza+25);pintar('¡Qué limpio!');salta();
+}
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
+  tick();limpiar();const a=b.dataset.a;
+  if(a==='energia'){s.duerme=!s.duerme;return pintar()}
+  if(s.duerme)return pintar('Shh, estoy durmiendo');
+  ({comida:comidas,alegria:estrellas,limpieza:bano})[a]();
+});
+$('nombre').onclick=()=>{const n=prompt('¿Cómo se llama tu mascota?',s.nombre);if(n&&n.trim()){s.nombre=n.trim().slice(0,14);pintar()}};
+tick();setInterval(()=>{if(!jugando&&!$('menu').children.length)tick()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
