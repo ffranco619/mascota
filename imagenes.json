@@ -1,0 +1,12 @@
+[
+  { "nombre": "Dragón feliz", "archivo": "Dragon1.jpeg" },
+  { "nombre": "Dragón con flor", "archivo": "Dragon2.jpeg" },
+  { "nombre": "Dragoncito", "archivo": "Dragon3.jpeg" },
+  { "nombre": "Tortuga amiga", "archivo": "playa1.jpeg" },
+  { "nombre": "Ukulele", "archivo": "playa2.jpeg" },
+  { "nombre": "Bailarina", "archivo": "playa3.jpeg" },
+  { "nombre": "Cantantes 1", "archivo": "sing1.jpeg" },
+  { "nombre": "Cantantes 2", "archivo": "sing2.jpeg" },
+  { "nombre": "Cantantes 3", "archivo": "sing3.jpeg" },
+  { "nombre": "Cantantes 4", "archivo": "sing4.jpeg" }
+]
