@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Colorear</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--cielo:#bfe2ff;--tinta:#1c2b52;--blanco:#fff;color-scheme:light}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{background:var(--cielo);color:var(--tinta);font:600 17px Fredoka,system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{flex-wrap:wrap;align-items:center;display:flex;justify-content:center;gap:10px;padding:8px}
+button{font:inherit;color:inherit;background:var(--blanco);border:3px solid var(--tinta);border-radius:16px;padding:8px 14px;cursor:pointer}
+button:focus-visible{outline:4px solid #8a3ffc;outline-offset:2px}
+main{flex:1;min-height:0;display:flex;gap:10px;padding:0 10px 10px}
+#colores{display:flex;flex-direction:column;gap:6px;overflow-y:auto;padding:3px;scrollbar-width:none}
+select,.control{font:inherit;color:inherit;background:#fff;border:3px solid var(--tinta);border-radius:16px;padding:8px 10px}
+.control{display:flex;align-items:center;gap:8px}
+.control input{width:110px}
+.herr[aria-pressed="true"]{background:#ffd900}
+#hoja canvas.capa{opacity:.45;pointer-events:none}
+.color{flex:none;width:46px;height:46px;border-radius:50%;padding:0;font-size:22px}
+.color.activo{box-shadow:inset 0 0 0 4px var(--tinta),inset 0 0 0 7px #fff;transform:scale(1.1)}
+#zona{flex:1;min-width:0;background:var(--blanco);border-radius:24px;display:flex;align-items:center;justify-content:center;padding:14px}
+#hoja{position:relative;touch-action:none;background:#fff}
+#hoja canvas,#hoja img{position:absolute;inset:0;width:100%;height:100%}
+#hoja img{mix-blend-mode:multiply;pointer-events:none}
+.velo{position:fixed;inset:0;background:#1c2b5266;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.velo[hidden]{display:none}
+.caja{background:var(--cielo);border:4px solid var(--tinta);border-radius:22px;padding:14px;width:min(660px,100%);max-height:100%;overflow-y:auto}
+#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:12px}
+#lista button{padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center}
+#lista img{width:100%;aspect-ratio:1;object-fit:contain}
+#aviso{margin-top:12px}
+#confirmar .caja{width:auto;text-align:center}
+#confirmar .fila{display:flex;gap:10px;margin-top:14px;justify-content:center}
+@media(max-width:500px){.color{width:38px;height:38px}header{gap:6px}button{font-size:15px}#zona{padding:6px}}
+</style>
+</head>
+<body>
+<header>
+  <button id="abrir">📂 Abrir</button>
+  <button id="btnPincel" type="button" data-tool="brush" class="herr" aria-pressed="true">🖌️ Pincel</button>
+  <button id="btnCubo" type="button" data-tool="fill" class="herr" aria-pressed="false">🪣 Cubo</button>
+  <select id="tipoPincel" aria-label="Tipo de pincel">
+    <option value="round">Suave</option><option value="marker">Marcador</option><option value="crayon">Crayón</option>
+  </select>
+  <label class="control">Grosor <input id="grosor" type="range" min="4" max="44" step="2" value="14"></label>
+  <button id="borrar">🧽 Borrar</button>
+</header>
+<main>
+  <nav id="colores" aria-label="Colores"></nav>
+  <section id="zona">
+    <div id="hoja"><canvas id="lienzo"></canvas><img id="dibujo" alt="" hidden></div>
+  </section>
+</main>
+
+<div class="velo" id="galeria" hidden>
+  <div class="caja">
+    <button id="cerrar">✕ Cerrar</button>
+    <p id="aviso"></p>
+    <div id="lista"></div>
+  </div>
+</div>
+<div class="velo" id="confirmar" hidden>
+  <div class="caja">
+    <p>¿Borrar todos los colores?</p>
+    <div class="fila"><button id="no">No</button><button id="si">Sí, borrar</button></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const lienzo = $('lienzo'), ctx = lienzo.getContext('2d'), dibujo = $('dibujo'), hoja = $('hoja');
+
+const COLORES = [['Rojo','#e8252b'],['Naranja','#ff8a00'],['Amarillo','#ffd900'],['Verde','#3cb63c'],['Verde oscuro','#15743a'],['Celeste','#4cc3ff'],['Azul','#2457d6'],['Morado','#8a3ffc'],['Rosa','#ff6fb5'],['Café','#8b5a2b'],['Piel','#ffc99c'],['Gris','#8e8e93'],['Negro','#111111'],['Goma','#ffffff']];
+const estado = { tool: 'brush', color: COLORES[0][1], size: 14, brushType: 'round' };
+let muro = null; // 1 = línea negra del dibujo
+const dedos = new Map();
+
+COLORES.forEach(([nombre, valor], i) => {
+  const b = document.createElement('button');
+  b.className = 'color' + (i ? '' : ' activo');
+  b.title = nombre;
+  b.setAttribute('aria-label', nombre);
+  b.style.background = valor;
+  if (nombre === 'Goma') b.textContent = '🧼';
+  b.onclick = () => {
+    if (nombre === 'Goma') usar('eraser');
+    else {
+      estado.color = valor;
+      if (estado.tool === 'eraser') usar('brush');
+    }
+    document.querySelector('.color.activo').classList.remove('activo');
+    b.classList.add('activo');
+  };
+  $('colores').append(b);
+});
+
+function ajustar() {
+  const z = $('zona'), s = getComputedStyle(z);
+  const w = z.clientWidth - parseFloat(s.paddingLeft) * 2;
+  const h = z.clientHeight - parseFloat(s.paddingTop) * 2;
+  const k = Math.min(w / lienzo.width, h / lienzo.height);
+  hoja.style.width = lienzo.width * k + 'px';
+  hoja.style.height = lienzo.height * k + 'px';
+}
+function nuevaHoja(w, h) {
+  const k = Math.min(1, 1600 / Math.max(w, h));
+  lienzo.width = Math.round(w * k);
+  lienzo.height = Math.round(h * k);
+  quitarTrazos();
+  muro = null;
+  ajustar();
+}
+new ResizeObserver(ajustar).observe($('zona'));
+
+function punto(e) {
+  const r = lienzo.getBoundingClientRect();
+  return [(e.clientX - r.left) * lienzo.width / r.width, (e.clientY - r.top) * lienzo.height / r.height];
+}
+function usar(tool) {
+  estado.tool = tool;
+  document.querySelectorAll('.herr').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === tool));
+}
+document.querySelectorAll('.herr').forEach(b => b.onclick = () => {
+  usar(b.dataset.tool);
+  // Si estaba la goma, vuelve a marcar el color en uso
+  document.querySelector('.color.activo').classList.remove('activo');
+  document.querySelectorAll('.color')[COLORES.findIndex(c => c[1] === estado.color)].classList.add('activo');
+});
+$('grosor').oninput = e => estado.size = Number(e.target.value);
+$('tipoPincel').onchange = e => { estado.brushType = e.target.value; usar('brush'); };
+
+function trazoCrayon(c, x, y, ancho) {
+  const radio = ancho * 0.5;
+  const grano = Math.max(1.5, lienzo.width / 600);
+  const puntos = Math.max(8, Math.floor(radio * 1.4));
+  for (let i = 0; i < puntos; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = Math.random() * radio;
+    c.fillRect(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist, grano, grano);
+  }
+}
+function trazo(d, [x2, y2]) {
+  const c = d.ctx, [x1, y1] = d.p;
+  c.save();
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = c.fillStyle = d.color;
+  c.lineWidth = d.ancho;
+  if (d.tool === 'eraser') c.globalCompositeOperation = 'destination-out';
+  if (d.tool === 'brush' && d.tipo === 'crayon') {
+    const pasos = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / (d.ancho / 4)));
+    for (let i = 1; i <= pasos; i++)
+      trazoCrayon(c, x1 + (x2 - x1) * i / pasos, y1 + (y2 - y1) * i / pasos, d.ancho);
+  } else {
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.lineTo(x2 + .01, y2);
+    c.stroke();
+  }
+  c.restore();
+  d.p = [x2, y2];
+}
+
+function hexToRgba(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
+}
+function floodFill(c, startX, startY, hexColor, tol = 28) {
+  const { width, height } = c.canvas;
+  const sx = Math.floor(startX), sy = Math.floor(startY);
+  if (sx < 0 || sy < 0 || sx >= width || sy >= height) return;
+  if (muro && muro[sy * width + sx]) return; // tocó una línea
+
+  const img = c.getImageData(0, 0, width, height), data = img.data;
+  const s = (sy * width + sx) * 4;
+  const target = data.slice(s, s + 4), fill = hexToRgba(hexColor);
+  const visitado = new Uint8Array(width * height);
+  const stack = [sx, sy], borde = [];
+  const coincide = i => [0, 1, 2, 3].every(k => Math.abs(data[i + k] - target[k]) <= tol);
+
+  while (stack.length) {
+    const y = stack.pop(), x = stack.pop();
+    if (x < 0 || y < 0 || x >= width || y >= height) continue;
+    const p = y * width + x;
+    if (visitado[p]) continue;
+    if (muro && muro[p]) { borde.push(p); continue; }
+    if (!coincide(p * 4)) continue;
+    visitado[p] = 1;
+    data.set(fill, p * 4);
+    stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+  }
+  // Mete un poco de color bajo las líneas para que no queden orillas blancas
+  for (const p of borde)
+    for (const q of [p, p - 1, p + 1, p - width, p + width])
+      if (muro[q]) data.set(fill, q * 4);
+  c.putImageData(img, 0, 0);
+}
+function crearMuro() {
+  const c = document.createElement('canvas');
+  c.width = lienzo.width;
+  c.height = lienzo.height;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(dibujo, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  muro = new Uint8Array(c.width * c.height);
+  for (let p = 0; p < muro.length; p++)
+    muro[p] = d[p * 4] * .3 + d[p * 4 + 1] * .59 + d[p * 4 + 2] * .11 < 170 ? 1 : 0;
+}
+
+hoja.onpointerdown = e => {
+  const p = punto(e);
+  if (estado.tool === 'fill') return floodFill(ctx, p[0], p[1], estado.color);
+  hoja.setPointerCapture(e.pointerId);
+  const escala = lienzo.width / lienzo.getBoundingClientRect().width;
+  const d = { p, ctx, tool: estado.tool, tipo: estado.brushType, color: estado.color,
+    ancho: estado.size * escala * (estado.tool === 'eraser' ? 1.6 : estado.brushType === 'crayon' ? 1.2 : 1) };
+  // El marcador se pinta en una capa aparte para que la transparencia quede pareja
+  if (d.tool === 'brush' && d.tipo === 'marker') {
+    d.capa = document.createElement('canvas');
+    d.capa.className = 'capa';
+    d.capa.width = lienzo.width;
+    d.capa.height = lienzo.height;
+    hoja.insertBefore(d.capa, dibujo);
+    d.ctx = d.capa.getContext('2d');
+  }
+  dedos.set(e.pointerId, d);
+  trazo(d, p);
+};
+hoja.onpointermove = e => {
+  const d = dedos.get(e.pointerId);
+  if (d) trazo(d, punto(e));
+};
+hoja.onpointerup = hoja.onpointercancel = e => {
+  const d = dedos.get(e.pointerId);
+  if (d && d.capa) {
+    ctx.save();
+    ctx.globalAlpha = .45;
+    ctx.drawImage(d.capa, 0, 0);
+    ctx.restore();
+    d.capa.remove();
+  }
+  dedos.delete(e.pointerId);
+};
+function quitarTrazos() {
+  dedos.forEach(d => d.capa && d.capa.remove());
+  dedos.clear();
+}
+
+$('borrar').onclick = () => $('confirmar').hidden = false;
+$('no').onclick = () => $('confirmar').hidden = true;
+$('si').onclick = () => {
+  quitarTrazos();
+  ctx.clearRect(0, 0, lienzo.width, lienzo.height);
+  $('confirmar').hidden = true;
+};
+
+function elegir(img) {
+  dibujo.onload = () => {
+    dibujo.hidden = false;
+    nuevaHoja(dibujo.naturalWidth || 1000, dibujo.naturalHeight || 1000);
+    crearMuro();
+  };
+  dibujo.src = img.archivo;
+  dibujo.alt = img.nombre;
+  $('galeria').hidden = true;
+}
+
+// Lee imagenes.json cada vez, para que aparezcan las imágenes nuevas
+async function cargarLista() {
+  $('aviso').textContent = 'Cargando dibujos…';
+  try {
+    const r = await fetch('imagenes.json?v=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('No encontré imagenes.json');
+    const datos = await r.json();
+    const lista = (Array.isArray(datos) ? datos : datos.imagenes || []).map(x => {
+      if (typeof x === 'string') x = { archivo: x };
+      const archivo = x.archivo || x.src || x.url || x.file;
+      const nombre = x.nombre || x.titulo || x.name || (archivo || '').split('/').pop().replace(/\.\w+$/, '');
+      return { archivo, nombre };
+    }).filter(x => x.archivo);
+
+    $('lista').replaceChildren(...lista.map(img => {
+      const b = document.createElement('button');
+      const mini = new Image();
+      mini.src = img.archivo;
+      mini.alt = '';
+      mini.loading = 'lazy';
+      const t = document.createElement('span');
+      t.textContent = img.nombre;
+      mini.onerror = () => { t.textContent = 'Falta: ' + img.archivo; b.disabled = true; };
+      b.append(mini, t);
+      b.onclick = () => elegir(img);
+      return b;
+    }));
+    $('aviso').textContent = lista.length ? '' : 'imagenes.json no tiene imágenes todavía.';
+    return lista;
+  } catch (e) {
+    $('aviso').textContent = 'No pude leer imagenes.json. Revisa que esté junto a index.html, que su formato sea correcto y que abras la app desde GitHub Pages.';
+    return [];
+  }
+}
+
+$('abrir').onclick = () => { $('galeria').hidden = false; cargarLista(); };
+$('cerrar').onclick = () => $('galeria').hidden = true;
+
+nuevaHoja(1000, 1000);
+cargarLista().then(l => l.length ? elegir(l[0]) : $('galeria').hidden = false);
+</script>
+</body>
+</html>
